@@ -1,0 +1,17 @@
+# MIMIC-IV derived data (restricted by PhysioNet license)
+*.csv
+feature_medians.json
+
+# Trained model artifacts (derived from MIMIC-IV)
+*.pkl
+
+# IDE / OS files
+.idea/
+.vscode/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
