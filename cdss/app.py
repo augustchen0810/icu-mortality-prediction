@@ -24,9 +24,9 @@ with st.sidebar:
 
     st.markdown("---")
     st.markdown("### Global Performance (5-Fold CV)")
-    st.markdown("- **AUROC:** 0.831 (95% CI reported in thesis)")
-    st.markdown("- **PR-AUC:** 0.485")
-    st.markdown("- **Brier Score:** 0.086 (Calibrated)")
+    st.markdown("- **AUROC:** 0.887 (95% CI: 0.883-0.891)")
+    st.markdown("- **PR-AUC:** 0.572")
+    st.markdown("- **Brier Score:** 0.074")
 
     st.markdown("---")
     st.markdown("### Clinical Settings")
@@ -157,6 +157,21 @@ VALID_RANGES = {
     'Sodium_max': (110, 170), 'WBC_max': (0.1, 100.0),
 }
 
+
+def render_clinical_cautions(placeholder, cautions):
+    if placeholder is None or not cautions:
+        return
+
+    with placeholder.container():
+        st.markdown("#### Clinical Caution Notes")
+        for caution in cautions:
+            st.warning(caution)
+        st.caption(
+            "These notes do not change the predicted risk; they indicate when "
+            "the prediction or explanation should be interpreted more carefully."
+        )
+
+
 # 4. Main Interface: Full Feature Input
 st.title("ICU Mortality Risk Stratification & CDSS")
 st.markdown("Enter the patient's vital signs and laboratory values from the **first 24 hours** of ICU admission. "
@@ -258,6 +273,14 @@ if st.button("Calculate Mortality Risk", type="primary"):
 
             # Ensemble prediction
             risk_prob = model.predict_proba(patient_df)[0][1]
+            clinical_cautions = []
+            caution_placeholder = None
+
+            if patient_data['Age'] >= 80:
+                clinical_cautions.append(
+                    "Age subgroup note: model calibration was weaker in patients aged 80+ "
+                    "during validation. Interpret the probability estimate cautiously."
+                )
 
             st.markdown("---")
 
@@ -317,6 +340,8 @@ if st.button("Calculate Mortality Risk", type="primary"):
                     else:
                         st.error("Prediction Stability: LOW")
 
+                    caution_placeholder = st.empty()
+
             # ---- SHAP Explainability ----
             with st.expander("How did the AI make this decision? (SHAP Explanation)", expanded=True):
                 st.markdown("""
@@ -356,8 +381,21 @@ if st.button("Calculate Mortality Risk", type="primary"):
                         st.pyplot(fig)
                         plt.clf()
 
+                        shap_importance = np.abs(shap_values.values[0])
+                        top_idx = np.argsort(shap_importance)[-5:]
+                        top_features = {FEATURE_ORDER[i] for i in top_idx}
+                        if any(feature.startswith("SpO2_") for feature in top_features):
+                            clinical_cautions.append(
+                                "SpO2 explanation note: SpO2-related SHAP drivers may be "
+                                "confounded by oxygen therapy or mechanical ventilation context."
+                            )
+
                 except Exception as e:
                     st.error(f"Failed to generate SHAP plot: {e}")
 
+            if show_verification:
+                render_clinical_cautions(caution_placeholder, clinical_cautions)
+
         except Exception as e:
             st.error(f"Prediction error: {e}. Check that MODEL_PATH is correct.")
+
